@@ -2,6 +2,12 @@
 
 ---
 
+> **Version 2.0.0 (2 December 2026) corrects the dry-day filter of version 1.0.0** (each acquisition day was
+> checked against the next day's precipitation instead of the previous day's). It also drops Landsat scenes
+> with no clear pixel in the study area and reads frozen samples, so Table S1 is exactly repeatable.
+> The values in Table S1 of the published paper were produced with v1.0.0, so version 2.0.0 gives different values.
+> The author apologizes for this error. Paper: Zaki, A. (2026). Downscaling Landsat LST to 10 m in Google Earth Engine: assessing SAR contribution and reducing spatial artifacts using Sentinel-1 and Sentinel-2 in Warsaw. Advances in Space Research, 78(5), 4183-4200. https://doi.org/10.1016/j.asr.2026.07.004
+
 ## Purpose
 
 This script is a modified version of the main LST downscaling framework, used specifically for the training-scale sensitivity analysis reported in **Supplementary Material S1** (Table S1) of the paper above.
@@ -64,6 +70,32 @@ Aggregating the 10 m predictor bands to 600 m requires (600/10)² = 3,600 input 
 
 ---
 
+## Frozen samples (version 2.0.0)
+
+With `SAMPLE_MODE = 'FROZEN'` the script reads `lst_sens_sample_NATIVE_20M_150m_<year>` and
+`lst_sens_sample_NATIVE_20M_300m_<year>` from `SAMPLE_ASSET_ROOT`. The 2,000-pixel subset is a random subset
+of the stored sample. If these assets cannot be read from your account, contact the author or rebuild them
+with `SAMPLE_MODE = 'EXPORT'` after setting `SAMPLE_ASSET_ROOT` to your own project.
+
+## Automatic self-test (version 2.0.0)
+
+`SELF_TEST = true` (the default) adds PASS or FAIL lines to the Console. The checks do not change any result.
+
+- **[A] Dry-day rule** (always runs, any study area): five synthetic days (dry, wet, dry, dry, dry). Only days 4
+  and 5 may pass the previous-day rule. A next-day join (the error in v1.0.0) returns days 3 and 4 and prints FAIL.
+- **[C] Model results** (published settings only, otherwise SKIPPED): test RMSE per year for the current
+  `COARSE_SCALE` (150 m or 300 m), against the values of v2.0.0 (tolerance 0.0006 °C).
+
+Expected output with the default settings (300 m; one [C] line per year):
+
+```
+SELF-TEST [A] dry-day rule uses the previous day: PASS
+SELF-TEST [C] 300 m 2021: PASS - test RMSE 2.1819 (expected 2.182)
+```
+
+[C] reads the stored samples, so it checks the model stage only. The scene selection is checked by [A] here and
+by [A] and [B] in the main script.
+
 ## Required GEE assets
 
 These are the same assets used by the main script (Warsaw case study):
@@ -72,6 +104,10 @@ These are the same assets used by the main script (Warsaw case study):
 |---|---|
 | Study boundary | `projects/ee-abdurrahmanzaki20/assets/warsaw` |
 | Precipitation data | `projects/ee-abdurrahmanzaki20/assets/waw_precipitation` |
+
+Both assets are public. Precipitation source: Institute of Meteorology and Water Management - National
+Research Institute (IMGW-PIB), https://danepubliczne.imgw.pl, Warszawa-Okęcie synoptic station. The IMGW-PIB
+data were processed (6-hour totals summed to daily totals, 00-24 UTC).
 
 To adapt for another study area, replace these assets and adjust the `aoi` rectangle, `YEARS`, and season months as described in the HOW TO ADAPT section at the top of the script.
 
@@ -98,3 +134,17 @@ MIT License. See `LICENSE` file.
 Abdurrahman Zaki
 Department of Geoinformation, Adam Mickiewicz University, Poznań, Poland
 abdzak@amu.edu.pl | abdurrahman.zaki20@pwk.undip.ac.id
+
+---
+
+## Changelog
+
+### v2.0.0 (2 December 2026)
+- Bug fix: dry-day filter uses the previous day's precipitation (`advance(1, 'day')`).
+- Landsat scenes with no clear pixel in the study area are dropped (`MIN_CLEAR_PIXELS_AOI`).
+- Frozen samples (`SAMPLE_MODE`) with stored split columns and a pixel key from the projected coordinates; optional repeated splits (`PRINT_REPEATED_SPLITS`).
+- Self-test (`SELF_TEST`): [A] dry-day rule, [C] Table S1 test RMSE.
+- Bug fix in the ERA5-Land option (`USE_LOCAL_PRECIP = false`, not used for the Warsaw results): the daily total is now the accumulated `total_precipitation` at 00 UTC of the next day. Version 1.0.0 summed the 24 accumulated hourly values, which overstated daily precipitation several-fold.
+
+### v1.0.0 (May 2026)
+- Version archived with the paper.
